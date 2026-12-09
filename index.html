@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>文件確認｜青山永續聯合會計師事務所</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  :root { --g: #256f64; --line: #06c755; --red: #c0392b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; background: #f3f6f5; color: #222; }
+  header { background: var(--g); color: #fff; padding: 18px 20px; }
+  header b { font-size: 18px; display: block; }
+  header span { font-size: 13px; opacity: .85; }
+  main { padding: 16px; max-width: 520px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 14px; }
+  .row { display: flex; gap: 12px; padding: 6px 0; font-size: 15px; border-bottom: 1px solid #eef1f0; }
+  .row:last-child { border-bottom: 0; }
+  .row span { color: #777; flex: none; width: 72px; }
+  .row i { font-style: normal; word-break: break-all; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 10px; padding: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .open { background: #fff; color: var(--g); border: 2px solid var(--g); margin-top: 12px; }
+  .agree { background: var(--g); color: #fff; margin-top: 14px; }
+  .agree:disabled { background: #b9c9c6; }
+  label.chk { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.5; margin-top: 4px; }
+  label.chk input { width: 22px; height: 22px; margin: 0; flex: none; }
+  .muted { color: #777; font-size: 13px; line-height: 1.6; }
+  .msg { text-align: center; padding: 30px 18px; }
+  .msg .big { font-size: 46px; }
+  .msg b { display: block; font-size: 18px; margin: 8px 0; }
+  .ok { color: var(--line); }
+  .bad { color: var(--red); }
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; justify-content: center; }
+  .mask.on { display: flex; }
+  .sheet { background: #fff; width: 100%; max-width: 520px; border-radius: 18px 18px 0 0; padding: 22px 20px calc(20px + env(safe-area-inset-bottom)); }
+  .sheet b { font-size: 18px; }
+  .sheet .two { display: flex; gap: 10px; margin-top: 18px; }
+  .sheet .two .btn { margin: 0; }
+  .cancel { background: #eef1f0; color: #333; }
+  .hide { display: none; }
+</style>
+</head>
+<body>
+<header><b>文件確認</b><span>青山永續聯合會計師事務所</span></header>
+<main id="app"><div class="card msg"><div class="muted">讀取中…</div></div></main>
+<div class="mask" id="mask"><div class="sheet">
+  <b>確定同意這份文件？</b>
+  <p class="muted" id="sheetText"></p>
+  <p class="muted">按下「同意」後，系統會記錄您的 LINE 帳號、同意時間和文件指紋，作為貴公司的電子同意紀錄，按了就不能取消。</p>
+  <div class="two"><button class="btn cancel" id="no">取消</button><button class="btn agree" id="yes">同意</button></div>
+</div></div>
+<script>
+// ===== 設定（兩個值改這裡）=====
+var LIFF_ID = '請填LIFF_ID';
+var EXEC = 'https://script.google.com/macros/s/AKfycbxMs1_nsB3_H042waem2RHIgnF5pwpjvKyLFkqCF7T4ljQLgQCufhYGlC2zqiDMOnQp/exec';
+// =================================
+
+var app = document.getElementById('app'), mask = document.getElementById('mask');
+var F = '', C = ''; // 網址上的 f（檔案）、c（客戶編號）：LIFF 啟動完成後才讀（LINE 會先把參數包在 liff.state 裡）
+var viewed = false, info = null;
+function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function msg(icon, cls, title, text, close) {
+  app.innerHTML = '<div class="card msg"><div class="big ' + cls + '">' + icon + '</div><b>' + esc(title) + '</b><div class="muted">' + esc(text || '') + '</div>' +
+    (close ? '<button class="btn agree" id="cls" style="margin-top:20px">關閉</button>' : '') + '</div>';
+  if (close) document.getElementById('cls').onclick = function () { if (liff.isInClient()) liff.closeWindow(); else window.close(); };
+}
+function api(body) {
+  body.idToken = liff.getIDToken(); body.f = F; body.c = C;
+  return fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
+    .then(function (r) { return r.json(); });
+}
+function dev() {
+  return { os: liff.getOS(), line: liff.getLineVersion() || '', lang: liff.getLanguage(), ua: navigator.userAgent, inClient: liff.isInClient() };
+}
+function render() {
+  var x = info;
+  var rows = '<div class="row"><span>公司</span><i>' + esc(x.cust) + '</i></div>' +
+    '<div class="row"><span>文件</span><i>' + esc(x.doc) + '</i></div>' +
+    '<div class="row"><span>檔案</span><i>' + esc(x.name) + '</i></div>' +
+    (x.sentAt ? '<div class="row"><span>傳送時間</span><i>' + esc(x.sentAt) + '</i></div>' : '');
+  var html = '<div class="card">' + rows + '<button class="btn open" id="open">開啟文件</button></div>';
+  if (x.done) {
+    html += '<div class="card msg"><div class="big ok">✓</div><b>已同意</b><div class="muted">這份文件已於 ' + esc(x.doneAt) + ' 完成同意，不用再按一次。</div></div>';
+  } else if (!x.need) {
+    html += '<div class="card"><div class="muted">這份文件不需要簽回，打開來看就可以了。</div></div>';
+  } else {
+    html += '<div class="card"><div class="muted" style="margin-bottom:10px">請先點「開啟文件」確認內容，再勾選下面的同意。</div>' +
+      '<label class="chk"><input type="checkbox" id="chk"><span>' + esc(x.agree || '我已閱讀上述文件，確認內容無誤並同意。') + '</span></label>' +
+      '<button class="btn agree" id="go" disabled>同意</button>' +
+      '<div class="muted" style="margin-top:10px">登入的 LINE：' + esc(x.user) + '</div></div>';
+  }
+  app.innerHTML = html;
+  document.getElementById('open').onclick = function () { viewed = true; liff.openWindow({ url: x.url, external: false }); };
+  var chk = document.getElementById('chk'), go = document.getElementById('go');
+  if (chk) {
+    chk.onchange = function () { go.disabled = !chk.checked; };
+    go.onclick = function () { document.getElementById('sheetText').textContent = '「' + x.doc + '」' + x.name; mask.classList.add('on'); };
+  }
+}
+document.getElementById('no').onclick = function () { mask.classList.remove('on'); };
+document.getElementById('yes').onclick = function () {
+  mask.classList.remove('on');
+  msg('⏳', '', '送出中…', '請稍候，不要關閉畫面。');
+  api({ liff: 'sign', agree: true, viewed: viewed, dev: dev() }).then(function (r) {
+    if (r.ok) msg('✓', 'ok', '已完成同意', (r.again ? '這份文件之前已經同意過了（' : '同意時間：') + r.doneAt + (r.again ? '）。' : '。事務所已收到，謝謝您！'), true);
+    else msg('!', 'bad', '沒有完成', r.msg, true);
+  }).catch(function () { msg('!', 'bad', '網路連線失敗', '請確認網路後，關掉這個畫面再從 LINE 重新打開。', true); });
+};
+
+liff.init({ liffId: LIFF_ID }).then(function () {
+  var q = new URLSearchParams(location.search), st = q.get('liff.state') || '';
+  if (st && !q.get('f')) q = new URLSearchParams(st.replace(/^[^?]*\?/, '')); // 參數還包在 liff.state 裡
+  F = q.get('f') || ''; C = q.get('c') || '';
+  if (!F || !C) return msg('!', 'bad', '連結不完整', '請從 LINE 的「我的文件」重新打開。', false);
+  if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+  return api({ liff: 'info' }).then(function (r) {
+    if (!r.ok) return msg('!', 'bad', '無法打開', r.msg, true);
+    info = r; render();
+  });
+}).catch(function (e) { msg('!', 'bad', '打開失敗', '請關掉這個畫面，再從 LINE 重新打開。（' + (e && e.message || e) + '）', true); });
+</script>
+</body>
+</html>
