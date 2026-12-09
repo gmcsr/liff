@@ -102,8 +102,10 @@ document.getElementById('yes').onclick = function () {
   mask.classList.remove('on');
   msg('⏳', '', '送出中…', '請稍候，不要關閉畫面。');
   api({ liff: 'sign', agree: true, viewed: viewed, dev: dev() }).then(function (r) {
-      if (r.ok) {msg('✓', 'ok', '已完成同意', (r.again ? '這份文件之前已經同意過了（' : '同意時間：') + r.doneAt + (r.again ? '）。' : '。事務所已收到，謝謝您！') + '畫面將自動關閉。', true);
-      setTimeout(function () { try { if (liff.isInClient()) liff.closeWindow(); else window.close(); } catch (e) { } }, 2500);
+    if (r.ok) {
+      if (!r.again) { try { fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ liff: 'job' }), keepalive: true }); } catch (e) { /* 沒送出也沒關係，排程會接手 */ } } // v29：馬上做蓋章文件
+      msg('✓', 'ok', '已完成同意', (r.again ? '這份文件之前已經同意過了（' : '同意時間：') + r.doneAt + (r.again ? '）。' : '。事務所已收到，謝謝您！') + '畫面將自動關閉。', true);
+      setTimeout(function () { try { if (liff.isInClient()) liff.closeWindow(); else window.close(); } catch (e) { /* 關不掉就留著 */ } }, 2500); // 按完同意自動關閉
     }
     else msg('!', 'bad', '沒有完成', r.msg, true);
   }).catch(function () { msg('!', 'bad', '網路連線失敗', '請確認網路後，關掉這個畫面再從 LINE 重新打開。', true); });
