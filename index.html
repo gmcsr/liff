@@ -38,15 +38,24 @@
   .sheet .two .btn { margin: 0; }
   .cancel { background: #eef1f0; color: #333; }
   .hide { display: none; }
+  /* v33：線上勾選 */
+  .fm label { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.5; padding: 9px 0; border-bottom: 1px solid #eef1f0; }
+  .fm label input { width: 22px; height: 22px; margin: 0; flex: none; }
+  .fm label.sub { padding-left: 32px; }
+  .fm label.dis { opacity: .4; }
+  .fm .ex { color: var(--red); font-size: 12px; }
+  .fm input.tx { width: 100%; margin: 4px 0 2px 32px; width: calc(100% - 32px); padding: 9px 10px; font-size: 15px; border: 1px solid #cfd8d6; border-radius: 8px; }
+  #sheetList { font-size: 14px; line-height: 1.7; margin: 8px 0; max-height: 40vh; overflow: auto; }
 </style>
 </head>
 <body>
 <header><b>文件確認</b><span>青山永續聯合會計師事務所</span></header>
 <main id="app"><div class="card msg"><div class="muted">讀取中…</div></div></main>
 <div class="mask" id="mask"><div class="sheet">
-  <b>確定同意這份文件？</b>
+  <b id="sheetTitle">確定同意這份文件？</b>
+  <div id="sheetList"></div>
   <p class="muted" id="sheetText"></p>
-  <p class="muted">按下「同意」後，系統會記錄您的 LINE 帳號、同意時間和文件指紋，作為貴公司的電子同意紀錄，按了就不能取消。</p>
+  <p class="muted" id="sheetNote">按下「同意」後，系統會記錄您的 LINE 帳號、同意時間和文件指紋，作為貴公司的電子同意紀錄，按了就不能取消。</p>
   <div class="two"><button class="btn cancel" id="no">取消</button><button class="btn agree" id="yes">同意</button></div>
 </div></div>
 <script>
@@ -80,9 +89,19 @@ function render() {
     (x.sentAt ? '<div class="row"><span>傳送時間</span><i>' + esc(x.sentAt) + '</i></div>' : '');
   var html = '<div class="card">' + rows + '<button class="btn open" id="open">開啟文件</button></div>';
   if (x.done) {
-    html += '<div class="card msg"><div class="big ok">✓</div><b>已同意</b><div class="muted">這份文件已於 ' + esc(x.doneAt) + ' 完成同意，不用再按一次。</div></div>';
+    html += '<div class="card msg"><div class="big ok">✓</div><b>' + (x.isForm ? '已填寫' : '已同意') + '</b><div class="muted">這份文件已於 ' + esc(x.doneAt) + ' 完成' + (x.isForm ? '填寫' : '同意') + '，不用再' + (x.isForm ? '填' : '按') + '一次。</div></div>';
   } else if (!x.need) {
     html += '<div class="card"><div class="muted">這份文件不需要簽回，打開來看就可以了。</div></div>';
+  } else if (x.form) { // v33：線上勾選的確認表
+    html += '<div class="card fm"><div class="muted" style="margin-bottom:6px">請先點「開啟文件」看完內容，再勾選符合貴公司的項目：</div>' +
+      x.form.map(function (b, i) {
+        return '<label class="' + (b.g >= 0 ? 'sub' : '') + '" id="lb' + i + '"><input type="checkbox" class="pk" data-i="' + i + '"><span>' + esc(b.t) +
+          (b.e ? '<br><span class="ex">（勾這項就不能勾其他項目）</span>' : '') + '</span></label>' +
+          (b.f ? '<input class="tx hide" id="tx' + i + '" maxlength="60" placeholder="請填寫">' : '');
+      }).join('') + '</div>' +
+      '<div class="card"><label class="chk"><input type="checkbox" id="chk"><span>' + esc(x.agree || '本人確認以上勾選的內容正確。') + '</span></label>' +
+      '<button class="btn agree" id="go" disabled>送出</button>' +
+      '<div class="muted" style="margin-top:10px">登入的 LINE：' + esc(x.user) + '</div></div>';
   } else {
     html += '<div class="card"><div class="muted" style="margin-bottom:10px">請先點「開啟文件」確認內容，再勾選下面的同意。</div>' +
       '<label class="chk"><input type="checkbox" id="chk"><span>' + esc(x.agree || '我已閱讀上述文件，確認內容無誤並同意。') + '</span></label>' +
@@ -92,19 +111,65 @@ function render() {
   app.innerHTML = html;
   document.getElementById('open').onclick = function () { viewed = true; liff.openWindow({ url: x.url, external: false }); };
   var chk = document.getElementById('chk'), go = document.getElementById('go');
+  if (x.form && !x.done) formWire();
   if (chk) {
     chk.onchange = function () { go.disabled = !chk.checked; };
-    go.onclick = function () { document.getElementById('sheetText').textContent = '「' + x.doc + '」' + x.name; mask.classList.add('on'); };
+    go.onclick = function () {
+      var list = document.getElementById('sheetList');
+      document.getElementById('sheetText').textContent = '「' + x.doc + '」' + x.name;
+      if (x.form) {
+        var p = picks(), bad = formCheck(p);
+        if (bad) { alert(bad); return; }
+        list.innerHTML = p.list.filter(function (i) { return x.form[i].g < 0; }).map(function (i) {
+          var kids = p.list.filter(function (k) { return x.form[k].g === i; }).map(function (k) { return x.form[k].t.replace(/[：:]\s*$/, ''); });
+          return '☑ ' + esc(x.form[i].t.replace(/[：:]\s*$/, '')) + (p.texts[i] ? '：' + esc(p.texts[i]) : '') + (kids.length ? '：' + esc(kids.join('、')) : '');
+        }).join('<br>');
+        document.getElementById('sheetTitle').textContent = '確定送出以下勾選？';
+        document.getElementById('sheetNote').textContent = '按下「送出」後，系統會記錄您的 LINE 帳號、時間和勾選內容，作為貴公司的電子確認紀錄，送出就不能修改。';
+        document.getElementById('yes').textContent = '送出';
+      } else list.innerHTML = '';
+      mask.classList.add('on');
+    };
   }
+}
+// v33：線上勾選：互斥（「無…」）、勾細項自動勾上層、要填字的顯示輸入框
+function boxes() { return [].slice.call(document.querySelectorAll('input.pk')); }
+function formWire() {
+  var F = info.form;
+  boxes().forEach(function (c) {
+    c.onchange = function () {
+      var i = +c.getAttribute('data-i'), b = F[i];
+      if (c.checked) {
+        boxes().forEach(function (o) { var j = +o.getAttribute('data-i'); if (j === i) return;
+          if (b.e || F[j].e) o.checked = false; // 「無…」跟其他互斥
+        });
+        if (b.g >= 0) boxes()[b.g].checked = true; // 勾細項，上層也勾
+      } else boxes().forEach(function (o) { if (F[+o.getAttribute('data-i')].g === i) o.checked = false; }); // 取消上層，細項也取消
+      boxes().forEach(function (o) { var j = +o.getAttribute('data-i'), t = document.getElementById('tx' + j); if (t) t.classList.toggle('hide', !o.checked); });
+    };
+  });
+}
+function picks() {
+  var list = [], texts = {};
+  boxes().forEach(function (o) { if (!o.checked) return; var i = +o.getAttribute('data-i'); list.push(i); var t = document.getElementById('tx' + i); if (t) texts[i] = t.value.trim(); });
+  return { list: list, texts: texts };
+}
+function formCheck(p) {
+  if (!p.list.length) return '請至少勾選一項。';
+  for (var k = 0; k < p.list.length; k++) { var b = info.form[p.list[k]]; if (b.f && !p.texts[p.list[k]]) return '請填寫「' + b.t + '」後面的內容。'; }
+  return '';
 }
 document.getElementById('no').onclick = function () { mask.classList.remove('on'); };
 document.getElementById('yes').onclick = function () {
   mask.classList.remove('on');
+  var body = { liff: 'sign', agree: true, viewed: viewed, dev: dev() };
+  if (info && info.form) { var p = picks(); body.picks = p.list; body.texts = p.texts; } // v33：畫面換掉前先讀勾選
   msg('⏳', '', '送出中…', '請稍候，不要關閉畫面。');
-  api({ liff: 'sign', agree: true, viewed: viewed, dev: dev() }).then(function (r) {
+  api(body).then(function (r) {
     if (r.ok) {
       if (!r.again) { try { fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ liff: 'job' }), keepalive: true }); } catch (e) { /* 沒送出也沒關係，排程會接手 */ } } // v29：馬上做蓋章文件
-      msg('✓', 'ok', '已完成同意', (r.again ? '這份文件之前已經同意過了（' : '同意時間：') + r.doneAt + (r.again ? '）。' : '。事務所已收到，謝謝您！') + '畫面將自動關閉。', true);
+      var fm = info && info.isForm;
+      msg('✓', 'ok', fm ? '已送出' : '已完成同意', (r.again ? '這份文件之前已經' + (fm ? '填寫' : '同意') + '過了（' : (fm ? '送出時間：' : '同意時間：')) + r.doneAt + (r.again ? '）。' : '。事務所已收到，謝謝您！') + '畫面將自動關閉。', true);
       setTimeout(function () { try { if (liff.isInClient()) liff.closeWindow(); else window.close(); } catch (e) { /* 關不掉就留著 */ } }, 2500); // 按完同意自動關閉
     }
     else msg('!', 'bad', '沒有完成', r.msg, true);
