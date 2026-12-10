@@ -93,7 +93,7 @@ function render() {
   } else if (!x.need) {
     html += '<div class="card"><div class="muted">這份文件不需要簽回，打開來看就可以了。</div></div>';
   } else if (x.form) { // v33：線上勾選的確認表
-    html += '<div class="card fm"><div class="muted" style="margin-bottom:6px">請先點「開啟文件」看完內容，再勾選符合貴公司的項目：</div>' +
+    html += '<div class="card fm"><div class="muted" style="margin-bottom:6px">請先點「開啟文件」看完內容，再勾選符合貴公司的項目' + (x.formOne ? '（只能選一項）' : '') + '：</div>' +
       x.form.map(function (b, i) {
         return '<label class="' + (b.g >= 0 ? 'sub' : '') + '" id="lb' + i + '"><input type="checkbox" class="pk" data-i="' + i + '"><span>' + esc(b.t) +
           (b.e ? '<br><span class="ex">（勾這項就不能勾其他項目）</span>' : '') + '</span></label>' +
@@ -141,7 +141,7 @@ function formWire() {
       var i = +c.getAttribute('data-i'), b = F[i];
       if (c.checked) {
         boxes().forEach(function (o) { var j = +o.getAttribute('data-i'); if (j === i) return;
-          if (b.e || F[j].e) o.checked = false; // 「無…」跟其他互斥
+          if (b.e || F[j].e || (info.formOne && (b.g < 0 ? i : b.g) !== (F[j].g < 0 ? j : F[j].g))) o.checked = false; // 「無…」跟其他互斥；v36：只能選一項
         });
         if (b.g >= 0) boxes()[b.g].checked = true; // 勾細項，上層也勾
       } else boxes().forEach(function (o) { if (F[+o.getAttribute('data-i')].g === i) o.checked = false; }); // 取消上層，細項也取消
@@ -156,6 +156,7 @@ function picks() {
 }
 function formCheck(p) {
   if (!p.list.length) return '請至少勾選一項。';
+  if (info.formOne && p.list.filter(function (i) { return info.form[i].g < 0; }).length > 1) return '只能勾選一項。';
   for (var k = 0; k < p.list.length; k++) { var b = info.form[p.list[k]]; if (b.f && !p.texts[p.list[k]]) return '請填寫「' + b.t + '」後面的內容。'; }
   return '';
 }
