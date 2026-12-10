@@ -55,7 +55,7 @@
   <b id="sheetTitle">確定同意這份文件？</b>
   <div id="sheetList"></div>
   <p class="muted" id="sheetText"></p>
-  <p class="muted" id="sheetNote">按下「同意」，即表示貴公司已確認本文件內容無誤並同意，效力等同於在文件上蓋章。</p>
+  <p class="muted" id="sheetNote">按下「同意」，即表示貴公司已確認本文件內容無誤，並同意青山永續聯合會計師事務所以此為基礎進行後續作業。</p>
   <div class="two"><button class="btn cancel" id="no">取消</button><button class="btn agree" id="yes">同意</button></div>
 </div></div>
 <script>
@@ -125,7 +125,7 @@ function render() {
           return '☑ ' + esc(x.form[i].t.replace(/[：:]\s*$/, '')) + (p.texts[i] ? '：' + esc(p.texts[i]) : '') + (kids.length ? '：' + esc(kids.join('、')) : '');
         }).join('<br>');
         document.getElementById('sheetTitle').textContent = '確定送出以下勾選？';
-        document.getElementById('sheetNote').textContent = '按下「送出」，即表示貴公司確認以上勾選的內容正確，效力等同於在確認表上勾選並蓋章。';
+        document.getElementById('sheetNote').textContent = '按下「送出」，即表示貴公司確認以上勾選的內容正確，並同意青山永續聯合會計師事務所以此為基礎進行後續作業。';
         document.getElementById('yes').textContent = '送出';
       } else list.innerHTML = '';
       mask.classList.add('on');
